@@ -57,6 +57,11 @@ export const SystemCapabilities = {
    */
   READ_EVENTS: 'read:events',
   MANAGE_EVENTS: 'manage:events',
+  /**
+   * Moderating Marketplace v2: approving, rejecting, promoting and taking down listings, and
+   * managing any listing's sharing. Granted per tenant in the capability editor.
+   */
+  MANAGE_MARKETPLACE: 'manage:marketplace',
 } as const;
 
 /** Base capabilities derived from the SystemCapabilities constant. */
@@ -199,6 +204,7 @@ export const ResourceCapabilityMap: Record<ResourceType, SystemCapability> = {
   [ResourceType.SHARED_LINK]: SystemCapabilities.MANAGE_SHARED_LINKS,
   [ResourceType.SLACK_BOT]: SystemCapabilities.MANAGE_AGENTS,
   [ResourceType.EVENT_CONNECTION]: SystemCapabilities.MANAGE_EVENTS,
+  [ResourceType.LISTING]: SystemCapabilities.MANAGE_MARKETPLACE,
 };
 
 /**
@@ -271,6 +277,7 @@ export const CAPABILITY_CATEGORIES: CapabilityCategory[] = [
       SystemCapabilities.MANAGE_CODE_ENVIRONMENTS,
       SystemCapabilities.MANAGE_SHARED_LINKS,
       SystemCapabilities.READ_SHARED_LINKS,
+      SystemCapabilities.MANAGE_MARKETPLACE,
     ],
   },
   {
