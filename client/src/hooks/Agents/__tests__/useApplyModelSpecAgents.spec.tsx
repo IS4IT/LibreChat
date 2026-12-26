@@ -144,4 +144,62 @@ describe('useApplyModelSpecEffects', () => {
 
     expect(result.current.ephemeralAgent).toEqual(agent);
   });
+
+  describe('stored spec no longer configured', () => {
+    it('treats it as no spec and resets the ephemeral agent on a context switch', () => {
+      const conversationId = 'convo-stale';
+      const { result } = renderHook(() => useHarness(conversationId), { wrapper: Wrapper });
+
+      act(() => {
+        result.current.updateEphemeralAgent(conversationId, { mcp: ['clickhouse'] });
+      });
+
+      act(() => {
+        result.current.applyModelSpecEffects({
+          convoId: conversationId,
+          specName: 'removed-spec',
+          startupConfig: createStartupConfig([createModelSpec('default-spec')]),
+        });
+      });
+
+      expect(result.current.ephemeralAgent).toBeNull();
+    });
+
+    it('leaves the ephemeral agent untouched when no specs are configured', () => {
+      const conversationId = 'convo-stale-no-specs';
+      const agent: TEphemeralAgent = { mcp: ['clickhouse'] };
+      const { result } = renderHook(() => useHarness(conversationId), { wrapper: Wrapper });
+
+      act(() => {
+        result.current.updateEphemeralAgent(conversationId, agent);
+      });
+
+      act(() => {
+        result.current.applyModelSpecEffects({
+          convoId: conversationId,
+          specName: 'removed-spec',
+          startupConfig: {} as TStartupConfig,
+        });
+      });
+
+      expect(result.current.ephemeralAgent).toEqual(agent);
+    });
+
+    it('still applies a spec that resolves', () => {
+      const conversationId = 'convo-known';
+      const { result } = renderHook(() => useHarness(conversationId), { wrapper: Wrapper });
+
+      act(() => {
+        result.current.applyModelSpecEffects({
+          convoId: conversationId,
+          specName: 'known-spec',
+          startupConfig: createStartupConfig([
+            { ...createModelSpec('known-spec'), webSearch: true } as TModelSpec,
+          ]),
+        });
+      });
+
+      expect(result.current.ephemeralAgent).toMatchObject({ web_search: true });
+    });
+  });
 });
