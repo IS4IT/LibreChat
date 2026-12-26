@@ -374,6 +374,12 @@ function createUnavailableToolStub(toolName, serverName) {
     },
     name: normalizedToolKey,
     description: unavailableMsg,
+    /**
+     * Surface field-level JSON-Schema violations in the ToolInputParsingException
+     * message the model sees on retry (e.g. `#/required: Instance does not have
+     * required property "tool_name"`), instead of the bare LangChain one-liner.
+     */
+    verboseParsingErrors: true,
     responseFormat: AgentConstants.CONTENT_AND_ARTIFACT,
   });
   toolInstance.mcp = true;
@@ -1295,6 +1301,12 @@ function createToolInstance({
     schema,
     name: normalizedToolKey,
     description: description || '',
+    /**
+     * Surface field-level JSON-Schema violations in the ToolInputParsingException
+     * message the model sees on retry (e.g. `#/required: Instance does not have
+     * required property "tool_name"`), instead of the bare LangChain one-liner.
+     */
+    verboseParsingErrors: true,
     responseFormat: AgentConstants.CONTENT_AND_ARTIFACT,
   });
   toolInstance.mcp = true;
