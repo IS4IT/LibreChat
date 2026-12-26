@@ -24,7 +24,7 @@ describe('prepareImagesLocal', () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prepare-images-local-'));
     publicPath = path.join(tmpDir, 'public');
     imageOutput = path.join(tmpDir, 'images');
-    fs.mkdirSync(path.join(publicPath, 'images', 'user-1'), { recursive: true });
+    fs.mkdirSync(path.join(imageOutput, 'user-1'), { recursive: true });
   });
 
   afterEach(() => {
@@ -38,7 +38,7 @@ describe('prepareImagesLocal', () => {
 
   it('strips a cache-busting query string before encoding from disk', async () => {
     const relativePath = '/images/user-1/chart.png';
-    fs.writeFileSync(path.join(publicPath, relativePath), Buffer.from('fake-png-bytes'));
+    fs.writeFileSync(path.join(imageOutput, 'user-1', 'chart.png'), Buffer.from('fake-png-bytes'));
 
     const [updated, encoded] = await prepareImagesLocal(makeReq(), {
       file_id: 'file-1',
@@ -52,7 +52,7 @@ describe('prepareImagesLocal', () => {
 
   it('encodes a filepath without a query string', async () => {
     const relativePath = '/images/user-1/chart.png';
-    fs.writeFileSync(path.join(publicPath, relativePath), Buffer.from('plain-png-bytes'));
+    fs.writeFileSync(path.join(imageOutput, 'user-1', 'chart.png'), Buffer.from('plain-png-bytes'));
 
     const [, encoded] = await prepareImagesLocal(makeReq(), {
       file_id: 'file-2',

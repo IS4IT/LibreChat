@@ -72,14 +72,14 @@ const saveLocalImage = async (req, file, filename) => {
  */
 async function saveLocalBuffer({ userId, buffer, fileName, basePath = 'images' }) {
   try {
-    const { publicPath, uploads } = paths;
+    const { imageOutput, uploads } = paths;
 
     /**
-     * For 'images': save to publicPath/images/userId (images are served statically)
+     * For 'images': save to imageOutput/userId (served statically under /images)
      * For 'uploads': save to uploads/userId (files downloaded via API)
      * */
     const directoryPath =
-      basePath === 'images' ? path.join(publicPath, basePath, userId) : path.join(uploads, userId);
+      basePath === 'images' ? path.join(imageOutput, userId) : path.join(uploads, userId);
 
     if (!fs.existsSync(directoryPath)) {
       fs.mkdirSync(directoryPath, { recursive: true });
@@ -140,7 +140,7 @@ async function saveFileFromURL({ userId, URL, fileName, basePath = 'images' }) {
     const { bytes, type, dimensions, extension } = await getBufferMetadata(buffer);
 
     // Construct the outputPath based on the basePath and userId
-    const outputPath = path.join(paths.publicPath, basePath, userId.toString());
+    const outputPath = path.join(resolveBaseDir(paths, basePath), userId.toString());
 
     // Check if the output directory exists, if not, create it
     if (!fs.existsSync(outputPath)) {
@@ -184,6 +184,23 @@ async function saveFileFromURL({ userId, URL, fileName, basePath = 'images' }) {
  */
 async function getLocalFileURL({ fileName, basePath = 'images' }) {
   return path.posix.join('/', basePath, fileName);
+}
+
+/**
+ * Directory that holds the files of a public URL base. `/images` is served from `imageOutput`
+ * (routes/static.js), so image files must be written, read and deleted there, not under
+ * `publicPath/images`. Both are the same directory by default; they differ as soon as
+ * `imageOutput` points elsewhere. Other bases keep their location under `publicPath`.
+ *
+ * @param {{ publicPath: string, imageOutput?: string }} storagePaths
+ * @param {string} basePath
+ * @returns {string}
+ */
+function resolveBaseDir(storagePaths, basePath) {
+  if (basePath === 'images' && storagePaths.imageOutput) {
+    return storagePaths.imageOutput;
+  }
+  return path.join(storagePaths.publicPath, basePath);
 }
 
 /**
@@ -272,9 +289,14 @@ const deleteLocalFile = async (req, file) => {
     logger.warn(`Agent File ${file.file_id} is missing filepath, may have been deleted already`);
     return;
   }
-  const filepath = path.join(publicPath, cleanFilepath);
+  /** `/images/...` lives in imageOutput, which is not necessarily `publicPath/images`. */
+  const inImageOutput = subfolder === 'images' && Boolean(appConfig.paths.imageOutput);
+  const baseDir = inImageOutput ? appConfig.paths.imageOutput : publicPath;
+  const filepath = inImageOutput
+    ? path.join(baseDir, parts.slice(2).join(path.sep))
+    : path.join(publicPath, cleanFilepath);
 
-  if (!isValidPath(req, publicPath, subfolder, filepath)) {
+  if (!isValidPath(req, baseDir, inImageOutput ? '' : subfolder, filepath)) {
     throw new Error('Invalid file path');
   }
 

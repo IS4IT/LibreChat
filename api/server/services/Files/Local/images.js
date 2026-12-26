@@ -4,6 +4,7 @@ const sharp = require('sharp');
 const { stripCacheBust } = require('@librechat/api');
 const { resizeImageBuffer } = require('../images/resize');
 const { updateUser, updateFile } = require('~/models');
+const paths = require('~/config/paths');
 
 /**
  * Converts an image file to the target format. The function first resizes the image based on the specified
@@ -98,7 +99,11 @@ async function prepareImagesLocal(req, file) {
   if (!fs.existsSync(userPath)) {
     fs.mkdirSync(userPath, { recursive: true });
   }
-  const filepath = path.join(publicPath, stripCacheBust(file.filepath));
+  const cleanFilepath = stripCacheBust(file.filepath);
+  /** `/images/...` is served from imageOutput; other legacy paths stay relative to publicPath. */
+  const filepath = cleanFilepath.startsWith('/images/')
+    ? path.join(imageOutput, cleanFilepath.slice('/images/'.length))
+    : path.join(publicPath, cleanFilepath);
 
   const promises = [];
   promises.push(updateFile({ file_id: file.file_id }));
@@ -119,18 +124,8 @@ async function prepareImagesLocal(req, file) {
  * @throws {Error} - Throws an error if Firebase is not initialized or if there is an error in uploading.
  */
 async function processLocalAvatar({ buffer, userId, manual, agentId }) {
-  const userDir = path.resolve(
-    __dirname,
-    '..',
-    '..',
-    '..',
-    '..',
-    '..',
-    'client',
-    'public',
-    'images',
-    userId,
-  );
+  /** Avatars are served under `/images`, which is mapped to `paths.imageOutput` (routes/static.js). */
+  const userDir = path.join(paths.imageOutput, userId);
 
   const metadata = await sharp(buffer).metadata();
   const extension = metadata.format === 'gif' ? 'gif' : 'png';
