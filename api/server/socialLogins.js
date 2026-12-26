@@ -54,6 +54,15 @@ async function configureOpenId(app, appConfig) {
     secret: process.env.OPENID_SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
+    /**
+     * Keep the OpenID session cookie alive on every request while the tab is
+     * used. Without rolling, maxAge (default 15 min) drops session-stored
+     * Entra access tokens; OBO/M365 then fails until a full page reload with
+     * "OpenID session tokens are no longer available". Unlike raising
+     * OPENID_REUSE_MAX_SESSION_AGE_MS this does not widen the window in which
+     * a cached access token is reused without an IdP refresh.
+     */
+    rolling: isEnabled(process.env.OPENID_REUSE_TOKENS),
     store: getLogStores(CacheKeys.OPENID_SESSION),
     cookie: {
       maxAge: sessionExpiry,

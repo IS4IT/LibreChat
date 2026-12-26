@@ -19,6 +19,7 @@ import {
   isSystemRoleName,
   buildLoginRedirectUrl,
 } from 'librechat-data-provider';
+import { request } from 'librechat-data-provider';
 import type * as t from 'librechat-data-provider';
 import type { ReactNode } from 'react';
 import {
@@ -60,6 +61,43 @@ const endSessionClientState = (): void => {
   clearComposerDraftStorage();
 };
 
+/** Refresh Entra tokens while the tab is in use so OBO (M365) does not die
+ * once the 15-minute OpenID session elapses. */
+const OPENID_KEEPALIVE_BUFFER_MS = 10 * 60 * 1000;
+const OPENID_KEEPALIVE_FALLBACK_MS = 8 * 60 * 1000;
+const OPENID_KEEPALIVE_MIN_DELAY_MS = 30 * 1000;
+const OPENID_KEEPALIVE_MIN_GAP_MS = 4 * 60 * 1000;
+
+function getJwtExpiryMs(token: string): number | null {
+  const payload = token.split('.')[1];
+  if (!payload) {
+    return null;
+  }
+  try {
+    const normalizedPayload = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const paddedPayload = normalizedPayload.padEnd(
+      normalizedPayload.length + ((4 - (normalizedPayload.length % 4)) % 4),
+      '=',
+    );
+    const decodedPayload = JSON.parse(window.atob(paddedPayload)) as { exp?: number };
+    return typeof decodedPayload.exp === 'number' ? decodedPayload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+function msUntilOpenIdKeepAlive(token: string): number {
+  const expiresAt = getJwtExpiryMs(token);
+  if (expiresAt == null) {
+    return OPENID_KEEPALIVE_FALLBACK_MS;
+  }
+  const untilBuffer = expiresAt - Date.now() - OPENID_KEEPALIVE_BUFFER_MS;
+  return Math.max(
+    OPENID_KEEPALIVE_MIN_DELAY_MS,
+    Math.min(OPENID_KEEPALIVE_FALLBACK_MS, untilBuffer),
+  );
+}
+
 const AuthContextProvider = ({
   authConfig,
   children,
@@ -68,6 +106,7 @@ const AuthContextProvider = ({
   children: ReactNode;
 }) => {
   const isExternalRedirectRef = useRef(false);
+  const lastKeepAliveAtRef = useRef(0);
   const [user, setUser] = useRecoilState(store.user);
   const logoutRedirectRef = useRef<string | undefined>(undefined);
   const [token, setToken] = useState<string | undefined>(undefined);
@@ -268,6 +307,40 @@ const AuthContextProvider = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deps are stable at mount; adding refreshToken causes infinite re-fire
   }, []);
 
+  const keepAliveRefresh = useCallback(() => {
+    if (authConfig?.test === true) {
+      return;
+    }
+    if (isExternalRedirectRef.current) {
+      return;
+    }
+    const now = Date.now();
+    if (now - lastKeepAliveAtRef.current < OPENID_KEEPALIVE_MIN_GAP_MS) {
+      return;
+    }
+    lastKeepAliveAtRef.current = now;
+    /** Go through the same code path as the axios 401-recovery interceptor.
+     *  Important: do NOT use refreshToken.mutate() — that React Query mutation
+     *  wipes the whole query cache (upstream onMutate → removeQueries()). For a
+     *  periodic keep-alive that wipe remounts the active chat and re-submits
+     *  the last draft as a new message (costs model tokens). */
+    request
+      .refreshToken()
+      .then((data: t.TRefreshTokenResponse | undefined) => {
+        if (isExternalRedirectRef.current) {
+          return;
+        }
+        const { user: nextUser, token: nextToken = '' } = data ?? {};
+        if (nextToken) {
+          setUserContext({ user: nextUser, token: nextToken, isAuthenticated: true });
+        }
+      })
+      .catch((error) => {
+        console.log('keep-alive token refresh failed:', error);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps are stable at mount
+  }, []);
+
   useEffect(() => {
     if (isExternalRedirectRef.current) {
       return;
@@ -303,6 +376,52 @@ const AuthContextProvider = ({
     silentRefresh,
     setUserContext,
   ]);
+
+  useEffect(() => {
+    if (authConfig?.test === true) {
+      return;
+    }
+    if (!token || !isAuthenticated) {
+      return;
+    }
+
+    lastKeepAliveAtRef.current = Date.now();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const schedule = () => {
+      if (timeoutId != null) {
+        clearTimeout(timeoutId);
+      }
+      timeoutId = setTimeout(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          schedule();
+          return;
+        }
+        keepAliveRefresh();
+        schedule();
+      }, msUntilOpenIdKeepAlive(token));
+    };
+
+    schedule();
+
+    const onResume = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      keepAliveRefresh();
+    };
+
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('focus', onResume);
+
+    return () => {
+      if (timeoutId != null) {
+        clearTimeout(timeoutId);
+      }
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('focus', onResume);
+    };
+  }, [token, isAuthenticated, keepAliveRefresh, authConfig?.test]);
 
   useEffect(() => {
     const handleTokenUpdate = (event: CustomEvent<string>) => {
