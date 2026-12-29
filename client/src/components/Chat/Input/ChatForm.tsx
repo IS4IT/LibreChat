@@ -870,8 +870,7 @@ const ChatForm = memo(function ChatForm({
                   }
                   isSubmitting={isSubmitting}
                   conversationId={conversationId}
-                  /* The resolved spec, not the stored name: a renamed or removed spec must not suppress the badge row's own initialization. */
-                  specName={modelSpec?.name}
+                  specName={conversation?.spec}
                   onChange={setBadges}
                   isInChat={
                     Array.isArray(conversation?.messages) && conversation.messages.length >= 1

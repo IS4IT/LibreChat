@@ -15,10 +15,6 @@ import { getModelSpec, applyModelSpecEphemeralAgent } from '~/utils';
  * transitions re-trigger its init effect. In-place switches (same conversation,
  * non-spec → non-spec) keep the ephemeral agent state (e.g. MCP selections),
  * since no refill would follow the reset.
- *
- * A stored spec name that no longer resolves to a configured spec counts as no
- * spec, so a chat whose spec was renamed or removed keeps the same treatment
- * instead of being left with no ephemeral agent at all.
  */
 export function useApplyModelSpecEffects() {
   const updateEphemeralAgent = useUpdateEphemeralAgent();
@@ -36,12 +32,7 @@ export function useApplyModelSpecEffects() {
       prevSpecName?: string | null;
       startupConfig?: TStartupConfig;
     }) => {
-      const modelSpec = getModelSpec({
-        specName,
-        startupConfig,
-      });
-
-      if (!modelSpec) {
+      if (specName == null || !specName) {
         if (!startupConfig?.modelSpecs?.list?.length) {
           return;
         }
@@ -53,6 +44,11 @@ export function useApplyModelSpecEffects() {
         }
         return;
       }
+
+      const modelSpec = getModelSpec({
+        specName,
+        startupConfig,
+      });
 
       applyModelSpecEphemeralAgent({
         convoId,
