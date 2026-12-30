@@ -701,6 +701,10 @@ interface:
   #   - 'artifacts'
   #   - 'execute_code'
   #   - 'mcp'
+  # On phones, folds the tool chips behind a "Tools" toggle once they need a row of their own.
+  # 'collapsed' starts folded, 'expanded' starts open; each browser keeps the user's last choice.
+  # When omitted, the chips are always shown.
+  # composerTools: 'collapsed'
   # Agent events: who may subscribe an agent to events from a connected app, such as a
   # review on a GitHub pull request. Off for every role by default. `use` lets a user see
   # and delete their subscriptions, withdraw tool access and stop a conversation's watches;

@@ -1,9 +1,17 @@
-import React, { memo, useRef, useMemo, useState, useCallback } from 'react';
+import React, { memo, useId, useRef, useMemo, useState, useCallback } from 'react';
+import { useAtom } from 'jotai';
 import * as Ariakit from '@ariakit/react';
 import { Mic, Check, Square, ChevronDown } from 'lucide-react';
 import { ComposerTool as Tool } from '@librechat/chat/components';
 import { useElementSize, useElementSizeSelect } from '@librechat/chat/react';
-import { IconButton, TooltipAnchor, SendIcon, useMenuEscape } from '@librechat/client';
+import {
+  Button,
+  IconButton,
+  TooltipAnchor,
+  SendIcon,
+  useMediaQuery,
+  useMenuEscape,
+} from '@librechat/client';
 import type { TConversation, EModelEndpoint, EndpointFileConfig } from 'librechat-data-provider';
 import type { PaletteEntry, PaletteMode } from '~/hooks/Input/usePaletteEntries';
 import type { Dictation } from '~/hooks/Input/useDictation';
@@ -13,7 +21,9 @@ import usePaletteEntries from '~/hooks/Input/usePaletteEntries';
 import MCPConfigDialog from '~/components/MCP/MCPConfigDialog';
 import useToolFavorites from '~/hooks/Input/useToolFavorites';
 import useChipWidths from '~/hooks/Input/useChipWidths';
+import { useGetStartupConfig } from '~/data-provider';
 import { useBadgeRowContext } from '~/Providers';
+import { toolsOpenAtom } from '~/store/chips';
 import TokenUsage from '../TokenUsage';
 import { useLocalize } from '~/hooks';
 import Thinking from './Thinking';
@@ -58,6 +68,21 @@ export function chipsFitInline<T extends { key: string }>(
     }
   }
   return true;
+}
+
+/**
+ * Whether the chip row is folded behind its toggle. Only a narrow screen folds, only once
+ * the chips need a row of their own, and only where the deployment opts in; the user's
+ * last choice then wins over the configured starting state.
+ */
+export function foldTools(
+  mode: 'expanded' | 'collapsed' | undefined,
+  open: boolean | null,
+  narrow: boolean,
+  ownRow: boolean,
+): { foldable: boolean; folded: boolean } {
+  const foldable = mode != null && narrow && ownRow;
+  return { foldable, folded: foldable && !(open ?? mode === 'expanded') };
 }
 
 export function formatElapsed(seconds: number): string {
@@ -363,6 +388,22 @@ function Bar({
   const above = chipsInline ? EMPTY_ENTRIES : barEntries;
   const inline = chipsInline ? barEntries : EMPTY_ENTRIES;
 
+  const { data: startupConfig } = useGetStartupConfig();
+  const narrow = useMediaQuery('(max-width: 767px)');
+  const [toolsOpen, setToolsOpen] = useAtom(toolsOpenAtom);
+  const { foldable, folded } = foldTools(
+    startupConfig?.interface?.composerTools,
+    toolsOpen,
+    narrow,
+    above.length > 0,
+  );
+  const toolsRowId = useId();
+  const activeCount = useMemo(
+    () => barEntries.filter((entry) => entry.active).length,
+    [barEntries],
+  );
+  const showAbove = above.length > 0 && !dictating && !folded;
+
   const rowClass = 'flex flex-wrap items-center gap-1.5';
   const barClass = 'flex flex-col gap-1.5 px-2 pb-2';
 
@@ -406,17 +447,18 @@ function Bar({
           dictating: height has nothing to animate between unless something
           supplies the two ends, and this supplies them without measuring. */}
       <div
-        aria-hidden={above.length === 0 || dictating}
-        {...(above.length === 0 || dictating ? { inert: '' } : {})}
+        id={toolsRowId}
+        aria-hidden={!showAbove}
+        {...(showAbove ? {} : { inert: '' })}
         className={cn(
           'duration-theme-normal transition-grid-rows grid ease-out motion-reduce:transition-none',
-          above.length > 0 && !dictating ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
+          showAbove ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
         )}
       >
         <div
           className={cn(
             'duration-theme-normal overflow-hidden transition-opacity ease-out motion-reduce:transition-none',
-            above.length > 0 && !dictating ? 'opacity-100' : 'opacity-0',
+            showAbove ? 'opacity-100' : 'opacity-0',
           )}
         >
           {/* Travels down as the row above closes over it, so the chips read as
@@ -459,6 +501,32 @@ function Bar({
             anchorRef={anchorRef}
           />
         </span>
+        {/* Not a `listitem`: the chip widths are measured by that role, in entry order. */}
+        {foldable && (
+          <Button
+            type="button"
+            variant="composer-tool"
+            aria-expanded={!folded}
+            aria-controls={toolsRowId}
+            aria-label={localize('com_ui_composer_tools_summary', { 0: activeCount })}
+            onClick={() => setToolsOpen(folded)}
+            disabled={dictating}
+            className="shrink-0"
+            data-testid="composer-tools-toggle"
+          >
+            <span>{localize('com_ui_composer_tools')}</span>
+            {activeCount > 0 && (
+              <span className="text-xs tabular-nums opacity-70">{activeCount}</span>
+            )}
+            <ChevronDown
+              className={cn(
+                'animate-composer-icon size-3.5 shrink-0 opacity-70',
+                !folded && '-rotate-180',
+              )}
+              aria-hidden="true"
+            />
+          </Button>
+        )}
         {/* A box rather than `contents` so it has something to move: the split
             only puts chips here when they all fit on this line, so wrapping as
             one unit and wrapping as siblings come to the same layout. */}

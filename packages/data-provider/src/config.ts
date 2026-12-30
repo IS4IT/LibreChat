@@ -5363,6 +5363,10 @@ export const interfaceSchema = z
     traceViewer: traceViewerSchema.optional(),
     /** Tool keys (and `'mcp'` or an MCP server name) pinned to the prompt bar by default */
     defaultPinnedTools: z.array(z.string()).optional(),
+    /** On narrow screens, folds the tool chips that need a row of their own behind a toggle,
+     *  starting `expanded` or `collapsed`; the user's last choice wins after that. Omit to
+     *  always show them. */
+    composerTools: z.enum(['expanded', 'collapsed']).optional(),
     buildInfo: z.boolean().optional(),
     /** Offers a reload in tabs whose app files or settings are older than the server's. */
     updateNotice: z.boolean().optional(),

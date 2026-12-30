@@ -1,5 +1,5 @@
 import type { PaletteEntry } from '~/hooks/Input/usePaletteEntries';
-import { chipMenuModes, chipsFitInline, formatElapsed, projectBarEntries } from '../Bar';
+import { foldTools, chipMenuModes, formatElapsed, chipsFitInline, projectBarEntries } from '../Bar';
 
 /** Pure decisions behind the bar's tool projection, layout and elapsed time. */
 
@@ -85,6 +85,24 @@ describe('chipsFitInline', () => {
   it('takes a row that fills the space exactly', () => {
     expect(chipsFitInline([chip('c')], widths, 100)).toBe(true);
     expect(chipsFitInline([chip('c')], widths, 99)).toBe(false);
+  });
+});
+
+describe('foldTools', () => {
+  it('never folds when the deployment leaves the option out', () => {
+    expect(foldTools(undefined, false, true, true)).toEqual({ foldable: false, folded: false });
+  });
+
+  it('folds only on a narrow screen whose chips need their own row', () => {
+    expect(foldTools('collapsed', null, false, true).foldable).toBe(false);
+    expect(foldTools('collapsed', null, true, false).foldable).toBe(false);
+    expect(foldTools('collapsed', null, true, true)).toEqual({ foldable: true, folded: true });
+  });
+
+  it('starts from the configured state until the user chooses', () => {
+    expect(foldTools('expanded', null, true, true).folded).toBe(false);
+    expect(foldTools('collapsed', true, true, true).folded).toBe(false);
+    expect(foldTools('expanded', false, true, true).folded).toBe(true);
   });
 });
 
