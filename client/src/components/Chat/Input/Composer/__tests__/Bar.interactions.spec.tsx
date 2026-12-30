@@ -150,11 +150,12 @@ describe('Bar tool chip order', () => {
     axios.defaults.adapter = originalAdapter;
   });
 
-  function renderRealBar(defaultPinnedTools: string[]) {
+  function renderRealBar(defaultPinnedTools: string[], composerTools?: 'expanded' | 'collapsed') {
     const config = {
       interface: {
         contextUsage: true,
         defaultPinnedTools,
+        composerTools,
       },
       modelSpecs: { list: [] },
       memoryDisabled: false,
@@ -471,5 +472,51 @@ describe('Bar tool chip order', () => {
     await user.click(artifactsRow);
     await user.keyboard('{Escape}');
     await waitFor(() => expect(chipOrder()).toEqual(['Web search', 'Artifacts']));
+  });
+
+  describe('on a narrow screen', () => {
+    const pins = ['mcp', Tools.web_search, Tools.file_search, AgentCapabilities.skills];
+    let matchMedia: typeof window.matchMedia;
+
+    beforeEach(() => {
+      matchMedia = window.matchMedia;
+      window.matchMedia = ((query: string) => ({
+        ...matchMedia(query),
+        matches: query.includes('max-width: 767px'),
+      })) as typeof window.matchMedia;
+    });
+
+    afterEach(() => {
+      window.matchMedia = matchMedia;
+    });
+
+    const toolsRow = () =>
+      screen.getAllByRole('list', { hidden: true, name: 'Tools' })[0].closest('[id]');
+
+    it('folds the chip row and keeps the user choice', async () => {
+      const user = userEvent.setup();
+      const { unmount } = renderRealBar(pins, 'collapsed');
+
+      const toggle = await screen.findByTestId('composer-tools-toggle');
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toolsRow()).toHaveAttribute('aria-hidden', 'true');
+      expect(screen.queryByRole('button', { name: 'Web search' })).toBeNull();
+
+      await user.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(toolsRow()).toHaveAttribute('aria-hidden', 'false');
+      expect(screen.getByRole('button', { name: 'Web search' })).toBeInTheDocument();
+
+      unmount();
+      renderRealBar(pins, 'collapsed');
+      const again = await screen.findByTestId('composer-tools-toggle');
+      expect(again).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('shows the chips without a toggle when the option is left out', async () => {
+      renderRealBar(pins);
+      await screen.findByRole('button', { name: 'Web search' });
+      expect(screen.queryByTestId('composer-tools-toggle')).toBeNull();
+    });
   });
 });
